@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regarder — PIDE Stream</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/watch.css" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="../index.html" class="logo">
+      <div class="logo-icon">P</div>
+      <span class="logo-text">PIDE Stream</span>
+    </a>
+    <div class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input type="text" placeholder="Rechercher..." />
+    </div>
+    <div class="nav-right">
+      <button class="btn-google" id="btnLogin" onclick="loginGoogle()">
+        <img src="https://www.google.com/favicon.ico" width="16" height="16" />
+        Connexion Google
+      </button>
+      <a href="upload.html" class="btn-publish hidden" id="btnPublish">+ Publier</a>
+      <div class="avatar-wrapper hidden" id="avatarWrapper">
+        <img src="" class="avatar" id="userAvatar" onclick="toggleMenu()" />
+        <div class="dropdown-menu hidden" id="dropdownMenu">
+          <div class="dropdown-info">
+            <div class="dropdown-name" id="dropdownName"></div>
+            <div class="dropdown-email" id="dropdownEmail"></div>
+          </div>
+          <a href="dashboard.html" class="dropdown-item">📊 Mon tableau de bord</a>
+          <a href="#" class="dropdown-item" id="myChannelLink">👤 Ma chaîne</a>
+          <button class="dropdown-item logout" onclick="logoutUser()">🚪 Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- CONTENU PRINCIPAL -->
+  <div class="watch-layout">
+
+    <!-- Colonne gauche : player + infos -->
+    <div class="watch-main">
+
+      <!-- Zone paywall (cachée par défaut) -->
+      <div class="paywall hidden" id="paywallBox">
+        <div class="paywall-inner">
+          <div style="font-size:48px;margin-bottom:16px">🔒</div>
+          <h2 id="paywallTitle">Ce film est payant</h2>
+          <p id="paywallPrice" style="color:var(--gold);font-size:24px;font-weight:600;margin:12px 0"></p>
+          <p style="color:var(--text2);margin-bottom:24px">Achetez l'accès pour regarder ce contenu</p>
+          <button class="btn-primary" onclick="buyVideo()">💳 Acheter maintenant</button>
+          <p style="color:var(--text2);font-size:12px;margin-top:12px">Paiement sécurisé via Stripe (bientôt disponible)</p>
+        </div>
+      </div>
+
+      <!-- Player vidéo -->
+      <div class="player-wrapper hidden" id="playerWrapper">
+        <video id="videoPlayer" controls playsinline preload="metadata">
+          Votre navigateur ne supporte pas la lecture vidéo.
+        </video>
+      </div>
+
+      <!-- Infos vidéo -->
+      <div class="video-info" id="videoInfo" style="display:none">
+        <h1 class="video-title" id="videoTitle">Chargement...</h1>
+
+        <div class="video-actions">
+          <div class="channel-block">
+            <img src="" class="channel-avatar-lg" id="channelAvatar" />
+            <div>
+              <a href="#" class="channel-name" id="channelName">—</a>
+              <div class="sub-count" id="subCount">— abonnés</div>
+            </div>
+            <button class="btn-subscribe" id="btnSubscribe" onclick="toggleSubscribe()">
+              S'abonner
+            </button>
+          </div>
+
+          <div class="action-buttons">
+            <button class="action-btn" id="btnLike" onclick="toggleLike()">
+              👍 <span id="likeCount">0</span>
+            </button>
+            <div class="views-count">👁 <span id="viewCount">0</span> vues</div>
+          </div>
+        </div>
+
+        <!-- Description -->
+        <div class="video-description" id="videoDescription"></div>
+
+        <!-- Commentaires -->
+        <div class="comments-section">
+          <h3 class="comments-title">Commentaires</h3>
+
+          <div class="comment-form hidden" id="commentForm">
+            <img src="" class="comment-avatar" id="commentAvatar" />
+            <div style="flex:1">
+              <textarea class="form-textarea" id="commentInput" placeholder="Ajouter un commentaire..." rows="2"></textarea>
+              <button class="btn-primary" style="margin-top:8px;padding:8px 20px;font-size:14px" onclick="postComment()">
+                Publier
+              </button>
+            </div>
+          </div>
+
+          <div class="comments-list" id="commentsList">
+            <p style="color:var(--text2)">Connectez-vous pour voir et laisser des commentaires.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Colonne droite : vidéos suggérées -->
+    <div class="watch-sidebar">
+      <h3 style="font-size:15px;font-weight:500;margin-bottom:16px">À regarder ensuite</h3>
+      <div id="suggestedVideos">
+        <!-- Chargé dynamiquement -->
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, updateDoc, increment,
+      collection, addDoc, getDocs, query, orderBy, limit,
+      setDoc, deleteDoc, serverTimestamp, arrayUnion, arrayRemove
+    } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmVFW68wgt6x0AsAKxhi8mXsuwFVEErZ0",
+      authDomain: "pide-streaming.firebaseapp.com",
+      projectId: "pide-streaming",
+      storageBucket: "pide-streaming.firebasestorage.app",
+      messagingSenderId: "659902528117",
+      appId: "1:659902528117:web:77eb7419642a108379963c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    const params = new URLSearchParams(window.location.search);
+    const videoId = params.get('id');
+    let currentUser = null;
+    let videoData = null;
+    let hasLiked = false;
+    let isSubscribed = false;
+
+    // Auth
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (user) {
+        document.getElementById('btnLogin').classList.add('hidden');
+        document.getElementById('btnPublish').classList.remove('hidden');
+        document.getElementById('avatarWrapper').classList.remove('hidden');
+        document.getElementById('userAvatar').src = user.photoURL;
+        document.getElementById('dropdownName').textContent = user.displayName;
+        document.getElementById('dropdownEmail').textContent = user.email;
+        document.getElementById('myChannelLink').href = `channel.html?uid=${user.uid}`;
+        document.getElementById('commentAvatar').src = user.photoURL;
+        document.getElementById('commentForm').classList.remove('hidden');
+        document.getElementById('commentsList').innerHTML = '';
+        loadComments();
+        checkLike();
+        checkSubscribe();
+      }
+      if (videoId) loadVideo();
+    });
+
+    async function loadVideo() {
+      const ref = doc(db, "videos", videoId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        document.getElementById('videoTitle').textContent = 'Vidéo introuvable';
+        return;
+      }
+      videoData = { id: snap.id, ...snap.data() };
+
+      // Incrémenter les vues
+      await updateDoc(ref, { views: increment(1) });
+
+      document.title = `${videoData.title} — PIDE Stream`;
+      document.getElementById('videoTitle').textContent = videoData.title;
+      document.getElementById('viewCount').textContent = (videoData.views || 0) + 1;
+      document.getElementById('likeCount').textContent = videoData.likes || 0;
+      document.getElementById('videoDescription').textContent = videoData.description || '';
+      document.getElementById('videoInfo').style.display = 'block';
+
+      // Infos chaîne
+      if (videoData.channelId) {
+        const userSnap = await getDoc(doc(db, "users", videoData.channelId));
+        if (userSnap.exists()) {
+          const u = userSnap.data();
+          document.getElementById('channelAvatar').src = u.photoURL || '';
+          document.getElementById('channelName').textContent = u.displayName || u.channelName;
+          document.getElementById('channelName').href = `channel.html?uid=${videoData.channelId}`;
+          document.getElementById('subCount').textContent = `${u.subscribers || 0} abonnés`;
+        }
+      }
+
+      // Vidéo payante ?
+      if (videoData.isPaid) {
+        const hasPaid = currentUser ? await checkPurchase() : false;
+        if (!hasPaid) {
+          document.getElementById('paywallBox').classList.remove('hidden');
+          document.getElementById('paywallTitle').textContent = videoData.title;
+          document.getElementById('paywallPrice').textContent = `${videoData.price} €`;
+          return;
+        }
+      }
+
+      // Afficher le player
+      document.getElementById('playerWrapper').classList.remove('hidden');
+      document.getElementById('videoPlayer').src = videoData.videoUrl;
+
+      // Vidéos suggérées
+      loadSuggested();
+    }
+
+    async function checkPurchase() {
+      if (!currentUser) return false;
+      const ref = doc(db, "purchases", `${currentUser.uid}_${videoId}`);
+      const snap = await getDoc(ref);
+      return snap.exists();
+    }
+
+    async function checkLike() {
+      if (!currentUser || !videoId) return;
+      const ref = doc(db, "likes", `${currentUser.uid}_${videoId}`);
+      const snap = await getDoc(ref);
+      hasLiked = snap.exists();
+      document.getElementById('btnLike').style.color = hasLiked ? 'var(--accent)' : '';
+    }
+
+    async function checkSubscribe() {
+      if (!currentUser || !videoData?.channelId) return;
+      const ref = doc(db, "subscriptions", `${currentUser.uid}_${videoData.channelId}`);
+      const snap = await getDoc(ref);
+      isSubscribed = snap.exists();
+      const btn = document.getElementById('btnSubscribe');
+      btn.textContent = isSubscribed ? '✓ Abonné' : "S'abonner";
+      btn.style.background = isSubscribed ? 'var(--bg3)' : '';
+    }
+
+    window.toggleLike = async () => {
+      if (!currentUser) { alert("Connectez-vous pour liker !"); return; }
+      const likeRef = doc(db, "likes", `${currentUser.uid}_${videoId}`);
+      const videoRef = doc(db, "videos", videoId);
+      if (hasLiked) {
+        await deleteDoc(likeRef);
+        await updateDoc(videoRef, { likes: increment(-1) });
+        hasLiked = false;
+        document.getElementById('likeCount').textContent = parseInt(document.getElementById('likeCount').textContent) - 1;
+        document.getElementById('btnLike').style.color = '';
+      } else {
+        await setDoc(likeRef, { userId: currentUser.uid, videoId, createdAt: serverTimestamp() });
+        await updateDoc(videoRef, { likes: increment(1) });
+        hasLiked = true;
+        document.getElementById('likeCount').textContent = parseInt(document.getElementById('likeCount').textContent) + 1;
+        document.getElementById('btnLike').style.color = 'var(--accent)';
+      }
+    };
+
+    window.toggleSubscribe = async () => {
+      if (!currentUser) { alert("Connectez-vous pour vous abonner !"); return; }
+      if (!videoData?.channelId) return;
+      const subRef = doc(db, "subscriptions", `${currentUser.uid}_${videoData.channelId}`);
+      const channelRef = doc(db, "users", videoData.channelId);
+      if (isSubscribed) {
+        await deleteDoc(subRef);
+        await updateDoc(channelRef, { subscribers: increment(-1) });
+        isSubscribed = false;
+        document.getElementById('btnSubscribe').textContent = "S'abonner";
+        document.getElementById('btnSubscribe').style.background = '';
+        const cur = parseInt(document.getElementById('subCount').textContent);
+        document.getElementById('subCount').textContent = `${Math.max(0, cur - 1)} abonnés`;
+      } else {
+        await setDoc(subRef, { userId: currentUser.uid, channelId: videoData.channelId, createdAt: serverTimestamp() });
+        await updateDoc(channelRef, { subscribers: increment(1) });
+        isSubscribed = true;
+        document.getElementById('btnSubscribe').textContent = "✓ Abonné";
+        document.getElementById('btnSubscribe').style.background = 'var(--bg3)';
+        const cur = parseInt(document.getElementById('subCount').textContent);
+        document.getElementById('subCount').textContent = `${cur + 1} abonnés`;
+      }
+    };
+
+    window.postComment = async () => {
+      if (!currentUser) return;
+      const text = document.getElementById('commentInput').value.trim();
+      if (!text) return;
+      await addDoc(collection(db, "videos", videoId, "comments"), {
+        text, userId: currentUser.uid,
+        userName: currentUser.displayName,
+        userPhoto: currentUser.photoURL,
+        createdAt: serverTimestamp(),
+      });
+      document.getElementById('commentInput').value = '';
+      loadComments();
+    };
+
+    async function loadComments() {
+      const q = query(collection(db, "videos", videoId, "comments"), orderBy("createdAt", "desc"), limit(50));
+      const snap = await getDocs(q);
+      const list = document.getElementById('commentsList');
+      if (snap.empty) { list.innerHTML = '<p style="color:var(--text2)">Aucun commentaire. Soyez le premier !</p>'; return; }
+      list.innerHTML = snap.docs.map(d => {
+        const c = d.data();
+        return `
+          <div class="comment">
+            <img src="${c.userPhoto || ''}" class="comment-avatar" />
+            <div>
+              <div class="comment-author">${c.userName}</div>
+              <div class="comment-text">${c.text}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadSuggested() {
+      const q = query(collection(db, "videos"), orderBy("views", "desc"), limit(8));
+      const snap = await getDocs(q);
+      const container = document.getElementById('suggestedVideos');
+      container.innerHTML = snap.docs
+        .filter(d => d.id !== videoId)
+        .slice(0, 6)
+        .map(d => {
+          const v = { id: d.id, ...d.data() };
+          return `
+            <a href="watch.html?id=${v.id}" class="suggested-card">
+              <div class="suggested-thumb">
+                ${v.thumbnail ? `<img src="${v.thumbnail}" />` : '<div class="thumb-placeholder" style="font-size:24px">🎬</div>'}
+              </div>
+              <div class="suggested-info">
+                <div class="suggested-title">${v.title}</div>
+                <div class="suggested-meta">${v.channelName || ''}</div>
+                <div class="suggested-meta">${v.views || 0} vues</div>
+              </div>
+            </a>`;
+        }).join('');
+    }
+
+    window.buyVideo = () => {
+      alert("Système de paiement Stripe — disponible prochainement !");
+    };
+
+    window.loginGoogle = async () => {
+      try { await signInWithPopup(auth, provider); } catch (e) { console.error(e); }
+    };
+    window.logoutUser = async () => { await signOut(auth); };
+    window.toggleMenu = () => { document.getElementById('dropdownMenu').classList.toggle('hidden'); };
+
+    document.addEventListener('click', (e) => {
+      const w = document.getElementById('avatarWrapper');
+      if (w && !w.contains(e.target)) document.getElementById('dropdownMenu')?.classList.add('hidden');
+    });
+  </script>
+</body>
+</html>

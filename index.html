@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PIDE Stream</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="index.html" class="logo">
+      <div class="logo-icon">P</div>
+      <span class="logo-text">PIDE Stream</span>
+    </a>
+
+    <div class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="Rechercher une vidéo, un film, un créateur..." />
+    </div>
+
+    <div class="nav-right">
+      <!-- Bouton visible si NON connecté -->
+      <button class="btn-google" id="btnLogin" onclick="loginGoogle()">
+        <img src="https://www.google.com/favicon.ico" width="16" height="16" alt="G" />
+        Connexion Google
+      </button>
+
+      <!-- Éléments visibles si connecté -->
+      <a href="pages/upload.html" class="btn-publish hidden" id="btnPublish">+ Publier</a>
+      <div class="avatar-wrapper hidden" id="avatarWrapper">
+        <img src="" alt="avatar" class="avatar" id="userAvatar" onclick="toggleMenu()" />
+        <div class="dropdown-menu hidden" id="dropdownMenu">
+          <div class="dropdown-info">
+            <div class="dropdown-name" id="dropdownName"></div>
+            <div class="dropdown-email" id="dropdownEmail"></div>
+          </div>
+          <a href="pages/dashboard.html" class="dropdown-item">📊 Mon tableau de bord</a>
+          <a href="#" class="dropdown-item" id="myChannelLink">👤 Ma chaîne</a>
+          <button class="dropdown-item logout" onclick="logoutUser()">🚪 Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO (visible si non connecté) -->
+  <section class="hero" id="hero">
+    <div class="hero-dots"></div>
+    <div class="hero-content">
+      <h1 class="hero-title">PIDE <span class="red">STREAM</span></h1>
+      <p class="hero-sub">Vidéos, films, lives. Crée ta chaîne. Partage ta passion.</p>
+      <button class="btn-google hero-btn" onclick="loginGoogle()">
+        <img src="https://www.google.com/favicon.ico" width="18" height="18" alt="G" />
+        Commencer avec Google
+      </button>
+    </div>
+  </section>
+
+  <!-- MAIN -->
+  <main class="main-content" id="mainContent">
+
+    <!-- Catégories -->
+    <div class="categories" id="categories">
+      <button class="cat-btn active" onclick="filterVideos('tout', this)">Tout</button>
+      <button class="cat-btn" onclick="filterVideos('video', this)">Vidéos</button>
+      <button class="cat-btn" onclick="filterVideos('film', this)">Films</button>
+      <button class="cat-btn" onclick="filterVideos('gratuit', this)">Gratuit</button>
+      <button class="cat-btn" onclick="filterVideos('tendances', this)">Tendances</button>
+    </div>
+
+    <!-- Grille vidéos -->
+    <div class="video-grid" id="videoGrid">
+      <!-- Chargé dynamiquement -->
+    </div>
+
+    <!-- Message vide -->
+    <div class="empty-state hidden" id="emptyState">
+      <div class="empty-icon">🎬</div>
+      <h2>Aucune vidéo pour l'instant</h2>
+      <p>Sois le premier à publier du contenu sur PIDE Stream !</p>
+    </div>
+
+  </main>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore, collection, query, orderBy, where, getDocs, doc, setDoc, getDoc, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmVFW68wgt6x0AsAKxhi8mXsuwFVEErZ0",
+      authDomain: "pide-streaming.firebaseapp.com",
+      projectId: "pide-streaming",
+      storageBucket: "pide-streaming.firebasestorage.app",
+      messagingSenderId: "659902528117",
+      appId: "1:659902528117:web:77eb7419642a108379963c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    // Rendre disponibles globalement
+    window._auth = auth;
+    window._db = db;
+    window._provider = provider;
+    window._signInWithPopup = signInWithPopup;
+    window._signOut = signOut;
+    window._collection = collection;
+    window._query = query;
+    window._orderBy = orderBy;
+    window._where = where;
+    window._getDocs = getDocs;
+    window._doc = doc;
+    window._setDoc = setDoc;
+    window._getDoc = getDoc;
+    window._serverTimestamp = serverTimestamp;
+
+    // Auth state
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        // Enregistre l'utilisateur dans Firestore
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          await setDoc(userRef, {
+            uid: user.uid,
+            displayName: user.displayName,
+            email: user.email,
+            photoURL: user.photoURL,
+            channelName: user.displayName,
+            subscribers: 0,
+            createdAt: serverTimestamp(),
+          });
+        }
+        showLoggedIn(user);
+      } else {
+        showLoggedOut();
+      }
+      loadVideos('tout');
+    });
+
+    function showLoggedIn(user) {
+      document.getElementById('btnLogin').classList.add('hidden');
+      document.getElementById('hero').classList.add('hidden');
+      document.getElementById('btnPublish').classList.remove('hidden');
+      document.getElementById('avatarWrapper').classList.remove('hidden');
+      document.getElementById('userAvatar').src = user.photoURL;
+      document.getElementById('dropdownName').textContent = user.displayName;
+      document.getElementById('dropdownEmail').textContent = user.email;
+      document.getElementById('myChannelLink').href = `pages/channel.html?uid=${user.uid}`;
+    }
+
+    function showLoggedOut() {
+      document.getElementById('btnLogin').classList.remove('hidden');
+      document.getElementById('hero').classList.remove('hidden');
+      document.getElementById('btnPublish').classList.add('hidden');
+      document.getElementById('avatarWrapper').classList.add('hidden');
+    }
+
+    window.loginGoogle = async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (e) { console.error(e); }
+    };
+
+    window.logoutUser = async () => {
+      await signOut(auth);
+      document.getElementById('dropdownMenu').classList.add('hidden');
+    };
+
+    window.toggleMenu = () => {
+      document.getElementById('dropdownMenu').classList.toggle('hidden');
+    };
+
+    // Fermer menu si clic dehors
+    document.addEventListener('click', (e) => {
+      const wrapper = document.getElementById('avatarWrapper');
+      if (wrapper && !wrapper.contains(e.target)) {
+        document.getElementById('dropdownMenu')?.classList.add('hidden');
+      }
+    });
+
+    window.loadVideos = async (filter) => {
+      const grid = document.getElementById('videoGrid');
+      const empty = document.getElementById('emptyState');
+      grid.innerHTML = renderSkeletons(8);
+
+      try {
+        let q;
+        if (filter === 'film') {
+          q = query(collection(db, "videos"), where("type", "==", "film"), orderBy("createdAt", "desc"));
+        } else if (filter === 'video') {
+          q = query(collection(db, "videos"), where("type", "==", "video"), orderBy("createdAt", "desc"));
+        } else if (filter === 'gratuit') {
+          q = query(collection(db, "videos"), where("isPaid", "==", false), orderBy("createdAt", "desc"));
+        } else if (filter === 'tendances') {
+          q = query(collection(db, "videos"), orderBy("views", "desc"));
+        } else {
+          q = query(collection(db, "videos"), orderBy("createdAt", "desc"));
+        }
+
+        const snap = await getDocs(q);
+        const videos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+        if (videos.length === 0) {
+          grid.innerHTML = '';
+          empty.classList.remove('hidden');
+        } else {
+          empty.classList.add('hidden');
+          grid.innerHTML = videos.map(renderVideoCard).join('');
+        }
+      } catch (e) {
+        console.error(e);
+        grid.innerHTML = '<p style="color:var(--text2);padding:40px">Erreur de chargement.</p>';
+      }
+    };
+
+    window.filterVideos = (filter, btn) => {
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      loadVideos(filter);
+    };
+
+    function renderVideoCard(v) {
+      const views = formatViews(v.views);
+      const date = formatDate(v.createdAt);
+      const thumb = v.thumbnail
+        ? `<img src="${v.thumbnail}" alt="${v.title}" class="thumb-img" />`
+        : `<div class="thumb-placeholder">🎬</div>`;
+      const badgePaid = v.isPaid ? `<div class="badge-gold">💰 ${v.price}€</div>` : '';
+      const badgeFilm = v.type === 'film' ? `<div class="badge-film">FILM</div>` : '';
+      const duration = v.duration ? `<div class="duration">${v.duration}</div>` : '';
+
+      return `
+        <a href="pages/watch.html?id=${v.id}" class="video-card">
+          <div class="thumbnail">
+            ${thumb}
+            ${duration}
+            ${badgePaid}
+            ${badgeFilm}
+          </div>
+          <div class="card-info">
+            <img src="${v.channelPhoto || ''}" alt="" class="channel-avatar" onerror="this.style.display='none'" />
+            <div class="card-text">
+              <div class="card-title">${v.title}</div>
+              <div class="card-meta">${v.channelName || ''}</div>
+              <div class="card-meta">${views} · ${date}</div>
+            </div>
+          </div>
+        </a>`;
+    }
+
+    function renderSkeletons(n) {
+      return Array(n).fill(0).map(() => `
+        <div class="video-card skeleton-card">
+          <div class="skeleton thumb-skeleton"></div>
+          <div class="card-info">
+            <div class="skeleton avatar-skeleton"></div>
+            <div style="flex:1">
+              <div class="skeleton line-skeleton"></div>
+              <div class="skeleton line-skeleton short"></div>
+            </div>
+          </div>
+        </div>`).join('');
+    }
+
+    function formatViews(n) {
+      if (!n) return '0 vue';
+      if (n >= 1000000) return `${(n/1000000).toFixed(1)}M vues`;
+      if (n >= 1000) return `${(n/1000).toFixed(1)}k vues`;
+      return `${n} vue${n > 1 ? 's' : ''}`;
+    }
+
+    function formatDate(ts) {
+      if (!ts) return '';
+      const date = ts.toDate ? ts.toDate() : new Date(ts);
+      const days = Math.floor((Date.now() - date.getTime()) / 86400000);
+      if (days === 0) return "Aujourd'hui";
+      if (days === 1) return 'Hier';
+      if (days < 7) return `Il y a ${days} jours`;
+      if (days < 30) return `Il y a ${Math.floor(days/7)} sem.`;
+      if (days < 365) return `Il y a ${Math.floor(days/30)} mois`;
+      return `Il y a ${Math.floor(days/365)} an(s)`;
+    }
+  </script>
+</body>
+</html>

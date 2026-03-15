@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chaîne — PIDE Stream</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <a href="../index.html" class="logo">
+      <div class="logo-icon">P</div>
+      <span class="logo-text">PIDE Stream</span>
+    </a>
+    <div class="nav-right">
+      <button class="btn-google hidden" id="btnLogin" onclick="loginGoogle()">
+        <img src="https://www.google.com/favicon.ico" width="16" height="16" /> Connexion
+      </button>
+      <a href="upload.html" class="btn-publish hidden" id="btnPublish">+ Publier</a>
+      <div class="avatar-wrapper hidden" id="avatarWrapper">
+        <img src="" class="avatar" id="userAvatar" onclick="toggleMenu()" />
+        <div class="dropdown-menu hidden" id="dropdownMenu">
+          <div class="dropdown-info">
+            <div class="dropdown-name" id="dropdownName"></div>
+          </div>
+          <a href="dashboard.html" class="dropdown-item">📊 Tableau de bord</a>
+          <button class="dropdown-item logout" onclick="logoutUser()">🚪 Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Bannière chaîne -->
+  <div style="margin-top:60px;background:linear-gradient(135deg,#1a0a14,#0a0a0f);padding:40px 24px;border-bottom:1px solid var(--border)">
+    <div style="max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+      <img src="" id="channelAvatar" style="width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);background:var(--bg3)" />
+      <div style="flex:1">
+        <h1 style="font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:2px" id="channelTitle">—</h1>
+        <div style="color:var(--text2);font-size:14px;margin-top:4px" id="channelStats">— abonnés · — vidéos</div>
+      </div>
+      <button class="btn-subscribe" id="btnSubscribe" onclick="toggleSubscribe()" style="display:none;background:var(--accent);color:#fff;border:none;padding:10px 24px;border-radius:20px;font-weight:600;font-size:15px;cursor:pointer">
+        S'abonner
+      </button>
+    </div>
+  </div>
+
+  <div class="page-wrapper" style="margin-top:0;padding-top:32px">
+
+    <!-- Onglets -->
+    <div style="display:flex;gap:4px;margin-bottom:28px;border-bottom:1px solid var(--border);padding-bottom:0">
+      <button class="tab-btn active" onclick="showTab('videos', this)">Vidéos</button>
+      <button class="tab-btn" onclick="showTab('films', this)">Films</button>
+    </div>
+
+    <div id="videoGrid" class="video-grid">
+      <!-- Chargé dynamiquement -->
+    </div>
+
+    <div class="empty-state hidden" id="emptyState">
+      <div class="empty-icon">📭</div>
+      <h2>Aucun contenu publié</h2>
+      <p>Cette chaîne n'a pas encore de vidéos.</p>
+    </div>
+  </div>
+
+  <style>
+    .tab-btn {
+      background: none; border: none; color: var(--text2);
+      padding: 10px 20px; font-size: 14px; font-weight: 500;
+      cursor: pointer; border-bottom: 2px solid transparent;
+      transition: all 0.2s; margin-bottom: -1px;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .btn-subscribe { transition: all 0.2s; }
+  </style>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, getDocs, collection, query, where, orderBy, setDoc, deleteDoc, updateDoc, increment, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmVFW68wgt6x0AsAKxhi8mXsuwFVEErZ0",
+      authDomain: "pide-streaming.firebaseapp.com",
+      projectId: "pide-streaming",
+      storageBucket: "pide-streaming.firebasestorage.app",
+      messagingSenderId: "659902528117",
+      appId: "1:659902528117:web:77eb7419642a108379963c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    const params = new URLSearchParams(window.location.search);
+    const channelUid = params.get('uid');
+    let currentUser = null;
+    let isSubscribed = false;
+    let allVideos = [];
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        document.getElementById('btnLogin').classList.add('hidden');
+        document.getElementById('btnPublish').classList.remove('hidden');
+        document.getElementById('avatarWrapper').classList.remove('hidden');
+        document.getElementById('userAvatar').src = user.photoURL;
+        document.getElementById('dropdownName').textContent = user.displayName;
+        if (channelUid !== user.uid) {
+          document.getElementById('btnSubscribe').style.display = 'block';
+          checkSubscribe();
+        }
+      } else {
+        document.getElementById('btnLogin').classList.remove('hidden');
+      }
+    });
+
+    async function loadChannel() {
+      if (!channelUid) return;
+      const userSnap = await getDoc(doc(db, "users", channelUid));
+      if (!userSnap.exists()) return;
+      const u = userSnap.data();
+      document.title = `${u.displayName} — PIDE Stream`;
+      document.getElementById('channelAvatar').src = u.photoURL || '';
+      document.getElementById('channelTitle').textContent = u.displayName || u.channelName;
+
+      // Compte les vidéos
+      const vSnap = await getDocs(query(collection(db, "videos"), where("channelId", "==", channelUid)));
+      document.getElementById('channelStats').textContent = `${u.subscribers || 0} abonnés · ${vSnap.size} vidéos`;
+      allVideos = vSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderVideos('video');
+    }
+
+    function renderVideos(type) {
+      const filtered = type === 'all' ? allVideos : allVideos.filter(v => v.type === type);
+      const grid = document.getElementById('videoGrid');
+      const empty = document.getElementById('emptyState');
+      if (filtered.length === 0) {
+        grid.innerHTML = ''; empty.classList.remove('hidden'); return;
+      }
+      empty.classList.add('hidden');
+      grid.innerHTML = filtered.map(v => `
+        <a href="watch.html?id=${v.id}" class="video-card">
+          <div class="thumbnail">
+            ${v.thumbnail ? `<img src="${v.thumbnail}" class="thumb-img" />` : '<div class="thumb-placeholder">🎬</div>'}
+            ${v.duration ? `<div class="duration">${v.duration}</div>` : ''}
+            ${v.isPaid ? `<div class="badge-gold">💰 ${v.price}€</div>` : ''}
+            ${v.type === 'film' ? `<div class="badge-film">FILM</div>` : ''}
+          </div>
+          <div class="card-info">
+            <div class="card-text">
+              <div class="card-title">${v.title}</div>
+              <div class="card-meta">${v.views || 0} vues</div>
+            </div>
+          </div>
+        </a>`).join('');
+    }
+
+    window.showTab = (type, btn) => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderVideos(type);
+    };
+
+    async function checkSubscribe() {
+      if (!currentUser) return;
+      const ref = doc(db, "subscriptions", `${currentUser.uid}_${channelUid}`);
+      const snap = await getDoc(ref);
+      isSubscribed = snap.exists();
+      const btn = document.getElementById('btnSubscribe');
+      btn.textContent = isSubscribed ? '✓ Abonné' : "S'abonner";
+      btn.style.background = isSubscribed ? 'var(--bg3)' : 'var(--accent)';
+    }
+
+    window.toggleSubscribe = async () => {
+      if (!currentUser) { alert('Connectez-vous !'); return; }
+      const subRef = doc(db, "subscriptions", `${currentUser.uid}_${channelUid}`);
+      const channelRef = doc(db, "users", channelUid);
+      if (isSubscribed) {
+        await deleteDoc(subRef);
+        await updateDoc(channelRef, { subscribers: increment(-1) });
+        isSubscribed = false;
+        document.getElementById('btnSubscribe').textContent = "S'abonner";
+        document.getElementById('btnSubscribe').style.background = 'var(--accent)';
+      } else {
+        await setDoc(subRef, { userId: currentUser.uid, channelId: channelUid, createdAt: serverTimestamp() });
+        await updateDoc(channelRef, { subscribers: increment(1) });
+        isSubscribed = true;
+        document.getElementById('btnSubscribe').textContent = '✓ Abonné';
+        document.getElementById('btnSubscribe').style.background = 'var(--bg3)';
+      }
+    };
+
+    window.loginGoogle = async () => { try { await signInWithPopup(auth, provider); } catch(e) {} };
+    window.logoutUser = async () => { await signOut(auth); };
+    window.toggleMenu = () => { document.getElementById('dropdownMenu').classList.toggle('hidden'); };
+
+    loadChannel();
+  </script>
+</body>
+</html>

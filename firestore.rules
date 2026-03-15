@@ -1,0 +1,51 @@
+// firestore.rules
+// Colle ces règles dans Firebase Console > Firestore > Règles
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Utilisateurs : lecture publique, écriture seulement sur son propre profil
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Vidéos : lecture publique, écriture seulement par l'auteur
+    match /videos/{videoId} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && (
+        resource.data.channelId == request.auth.uid ||
+        // Autorise increment de vues et likes par tout le monde connecté
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'likes'])
+      );
+      allow delete: if request.auth != null && resource.data.channelId == request.auth.uid;
+
+      // Commentaires
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      }
+    }
+
+    // Likes
+    match /likes/{likeId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && likeId.matches(request.auth.uid + '_.+');
+    }
+
+    // Abonnements
+    match /subscriptions/{subId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && subId.matches(request.auth.uid + '_.+');
+    }
+
+    // Achats (films payants)
+    match /purchases/{purchaseId} {
+      allow read: if request.auth != null && purchaseId.matches(request.auth.uid + '_.+');
+      allow create: if request.auth != null;
+    }
+  }
+}

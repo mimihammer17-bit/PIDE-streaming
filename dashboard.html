@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tableau de bord — PIDE Stream</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <a href="../index.html" class="logo">
+      <div class="logo-icon">P</div>
+      <span class="logo-text">PIDE Stream</span>
+    </a>
+    <div class="nav-right">
+      <a href="upload.html" class="btn-publish" id="btnPublish">+ Publier</a>
+      <div class="avatar-wrapper" id="avatarWrapper">
+        <img src="" class="avatar" id="userAvatar" onclick="toggleMenu()" />
+        <div class="dropdown-menu hidden" id="dropdownMenu">
+          <div class="dropdown-info">
+            <div class="dropdown-name" id="dropdownName"></div>
+          </div>
+          <a href="../index.html" class="dropdown-item">🏠 Accueil</a>
+          <button class="dropdown-item logout" onclick="logoutUser()">🚪 Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="page-wrapper">
+    <h1 class="page-title">Tableau de <span>bord</span></h1>
+
+    <!-- Stats globales -->
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <div class="stat-icon">👁</div>
+        <div class="stat-value" id="totalViews">—</div>
+        <div class="stat-label">Vues totales</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">👥</div>
+        <div class="stat-value" id="totalSubs">—</div>
+        <div class="stat-label">Abonnés</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🎬</div>
+        <div class="stat-value" id="totalVideos">—</div>
+        <div class="stat-label">Vidéos publiées</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">👍</div>
+        <div class="stat-value" id="totalLikes">—</div>
+        <div class="stat-label">Likes reçus</div>
+      </div>
+    </div>
+
+    <!-- Mes vidéos -->
+    <h2 style="font-size:18px;font-weight:500;margin:32px 0 16px">Mes vidéos & films</h2>
+
+    <div id="myVideosList">
+      <!-- Chargé dynamiquement -->
+    </div>
+  </div>
+
+  <style>
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px; margin-bottom: 8px;
+    }
+    .stat-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+      text-align: center;
+    }
+    .stat-icon { font-size: 28px; margin-bottom: 10px; }
+    .stat-value { font-family: 'Bebas Neue', sans-serif; font-size: 36px; letter-spacing: 1px; color: var(--accent); }
+    .stat-label { color: var(--text2); font-size: 13px; margin-top: 4px; }
+
+    .video-row {
+      display: flex; align-items: center; gap: 16px;
+      padding: 14px 16px; background: var(--bg2);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      margin-bottom: 10px; transition: border-color 0.2s;
+    }
+    .video-row:hover { border-color: var(--accent); }
+    .video-row-thumb {
+      width: 100px; aspect-ratio: 16/9;
+      background: var(--bg3); border-radius: 6px;
+      overflow: hidden; flex-shrink: 0;
+    }
+    .video-row-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .video-row-info { flex: 1; min-width: 0; }
+    .video-row-title { font-weight: 500; font-size: 14px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .video-row-meta { color: var(--text2); font-size: 12px; }
+    .video-row-stats { display: flex; gap: 16px; color: var(--text2); font-size: 13px; flex-shrink: 0; }
+    .delete-btn { background: none; border: 1px solid var(--border); color: var(--accent); padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+    .delete-btn:hover { background: var(--accent); color: #fff; }
+  </style>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, getDocs, deleteDoc, collection, query, where, orderBy }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmVFW68wgt6x0AsAKxhi8mXsuwFVEErZ0",
+      authDomain: "pide-streaming.firebaseapp.com",
+      projectId: "pide-streaming",
+      storageBucket: "pide-streaming.firebasestorage.app",
+      messagingSenderId: "659902528117",
+      appId: "1:659902528117:web:77eb7419642a108379963c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    let currentUser = null;
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) { window.location.href = '../index.html'; return; }
+      currentUser = user;
+      document.getElementById('userAvatar').src = user.photoURL;
+      document.getElementById('dropdownName').textContent = user.displayName;
+      loadDashboard();
+    });
+
+    async function loadDashboard() {
+      // Stats user
+      const userSnap = await getDoc(doc(db, "users", currentUser.uid));
+      const userData = userSnap.data();
+      document.getElementById('totalSubs').textContent = userData?.subscribers || 0;
+
+      // Vidéos
+      const q = query(collection(db, "videos"), where("channelId", "==", currentUser.uid), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      const videos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      let totalViews = 0, totalLikes = 0;
+      videos.forEach(v => { totalViews += v.views || 0; totalLikes += v.likes || 0; });
+
+      document.getElementById('totalViews').textContent = totalViews.toLocaleString();
+      document.getElementById('totalVideos').textContent = videos.length;
+      document.getElementById('totalLikes').textContent = totalLikes.toLocaleString();
+
+      // Liste vidéos
+      const list = document.getElementById('myVideosList');
+      if (videos.length === 0) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🎬</div>
+            <h2>Aucune vidéo publiée</h2>
+            <p>Publie ta première vidéo dès maintenant !</p>
+            <a href="upload.html" class="btn-primary" style="display:inline-block;margin-top:16px">+ Publier</a>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = videos.map(v => `
+        <div class="video-row">
+          <div class="video-row-thumb">
+            ${v.thumbnail ? `<img src="${v.thumbnail}" />` : '<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:24px">🎬</div>'}
+          </div>
+          <div class="video-row-info">
+            <div class="video-row-title">${v.title}</div>
+            <div class="video-row-meta">
+              ${v.type === 'film' ? '🎬 Film' : '📹 Vidéo'} · 
+              ${v.isPaid ? `💰 ${v.price}€` : '🆓 Gratuit'} · 
+              ${v.duration || '—'}
+            </div>
+          </div>
+          <div class="video-row-stats">
+            <span>👁 ${(v.views || 0).toLocaleString()}</span>
+            <span>👍 ${v.likes || 0}</span>
+          </div>
+          <a href="watch.html?id=${v.id}" style="color:var(--text2);font-size:13px;padding:6px 12px;border:1px solid var(--border);border-radius:6px">Voir</a>
+          <button class="delete-btn" onclick="deleteVideo('${v.id}', this)">Supprimer</button>
+        </div>`).join('');
+    }
+
+    window.deleteVideo = async (videoId, btn) => {
+      if (!confirm('Supprimer cette vidéo définitivement ?')) return;
+      btn.textContent = '...';
+      await deleteDoc(doc(db, "videos", videoId));
+      btn.closest('.video-row').remove();
+    };
+
+    window.logoutUser = async () => { await signOut(auth); window.location.href = '../index.html'; };
+    window.toggleMenu = () => { document.getElementById('dropdownMenu').classList.toggle('hidden'); };
+  </script>
+</body>
+</html>

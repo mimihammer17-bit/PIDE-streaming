@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Publier — PIDE Stream</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <a href="../index.html" class="logo">
+      <div class="logo-icon">P</div>
+      <span class="logo-text">PIDE Stream</span>
+    </a>
+    <div class="nav-right">
+      <div class="avatar-wrapper" id="avatarWrapper">
+        <img src="" class="avatar" id="userAvatar" onclick="toggleMenu()" />
+        <div class="dropdown-menu hidden" id="dropdownMenu">
+          <div class="dropdown-info">
+            <div class="dropdown-name" id="dropdownName"></div>
+          </div>
+          <a href="../index.html" class="dropdown-item">🏠 Accueil</a>
+          <a href="dashboard.html" class="dropdown-item">📊 Tableau de bord</a>
+          <button class="dropdown-item logout" onclick="logoutUser()">🚪 Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="page-wrapper">
+    <h1 class="page-title">Publier du <span>contenu</span></h1>
+    <p style="color:var(--text2);margin-bottom:32px">Partage ta vidéo ou ton film avec le monde entier</p>
+
+    <!-- Message si non connecté -->
+    <div id="notLoggedIn" class="hidden" style="text-align:center;padding:60px 24px">
+      <div style="font-size:48px;margin-bottom:16px">🔒</div>
+      <h2 style="margin-bottom:8px">Connectez-vous pour publier</h2>
+      <button class="btn-google" style="margin:0 auto;display:inline-flex" onclick="loginGoogle()">
+        <img src="https://www.google.com/favicon.ico" width="16" height="16" />
+        Connexion Google
+      </button>
+    </div>
+
+    <!-- Formulaire upload -->
+    <div id="uploadForm">
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">
+
+        <!-- Colonne gauche -->
+        <div>
+          <div class="form-group">
+            <label class="form-label">Titre *</label>
+            <input type="text" class="form-input" id="titleInput" placeholder="Titre de ta vidéo ou film" maxlength="100" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Description</label>
+            <textarea class="form-textarea" id="descInput" placeholder="Décris ton contenu..." rows="4"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Type de contenu *</label>
+            <select class="form-select" id="typeSelect" onchange="togglePaidOptions()">
+              <option value="video">📹 Vidéo</option>
+              <option value="film">🎬 Film</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Accès</label>
+            <select class="form-select" id="paidSelect" onchange="togglePaidOptions()">
+              <option value="free">🆓 Gratuit</option>
+              <option value="paid">💰 Payant</option>
+            </select>
+          </div>
+
+          <div class="form-group hidden" id="priceGroup">
+            <label class="form-label">Prix (€) *</label>
+            <input type="number" class="form-input" id="priceInput" placeholder="Ex: 3.99" min="0.5" max="99" step="0.01" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Durée (ex: 12:34)</label>
+            <input type="text" class="form-input" id="durationInput" placeholder="12:34" maxlength="8" />
+          </div>
+        </div>
+
+        <!-- Colonne droite -->
+        <div>
+          <!-- Upload vidéo -->
+          <div class="form-group">
+            <label class="form-label">Fichier vidéo * (MP4 recommandé)</label>
+            <div class="upload-zone" id="videoDropZone" onclick="document.getElementById('videoFile').click()">
+              <div class="upload-icon">🎬</div>
+              <div class="upload-text" id="videoFileName">Cliquer pour choisir une vidéo</div>
+              <div class="upload-hint">MP4, MOV, AVI · Max 2 GB</div>
+            </div>
+            <input type="file" id="videoFile" accept="video/*" hidden onchange="handleVideoSelect(this)" />
+          </div>
+
+          <!-- Upload thumbnail -->
+          <div class="form-group">
+            <label class="form-label">Miniature (thumbnail)</label>
+            <div class="upload-zone small" id="thumbDropZone" onclick="document.getElementById('thumbFile').click()">
+              <div id="thumbPreview" style="display:none">
+                <img id="thumbImg" style="max-height:120px;border-radius:6px" />
+              </div>
+              <div id="thumbPlaceholder">
+                <div class="upload-icon" style="font-size:28px">🖼️</div>
+                <div class="upload-text">Choisir une image</div>
+                <div class="upload-hint">JPG, PNG · 16:9 recommandé</div>
+              </div>
+            </div>
+            <input type="file" id="thumbFile" accept="image/*" hidden onchange="handleThumbSelect(this)" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre de progression -->
+      <div class="progress-wrapper hidden" id="progressWrapper">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+          <span style="font-size:14px" id="progressLabel">Envoi en cours...</span>
+          <span style="font-size:14px;color:var(--accent)" id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Bouton publier -->
+      <div style="margin-top:32px;display:flex;gap:12px">
+        <button class="btn-primary" id="btnSubmit" onclick="uploadVideo()" style="min-width:160px">
+          🚀 Publier
+        </button>
+        <a href="../index.html" class="btn-secondary" style="display:inline-flex;align-items:center">
+          Annuler
+        </a>
+      </div>
+
+    </div>
+  </div>
+
+  <style>
+    .upload-zone {
+      border: 2px dashed var(--border); border-radius: var(--radius);
+      padding: 32px 24px; text-align: center; cursor: pointer;
+      transition: border-color 0.2s; background: var(--bg2);
+    }
+    .upload-zone:hover { border-color: var(--accent); }
+    .upload-zone.small { padding: 20px; }
+    .upload-icon { font-size: 40px; margin-bottom: 8px; }
+    .upload-text { font-weight: 500; font-size: 14px; margin-bottom: 4px; }
+    .upload-hint { color: var(--text2); font-size: 12px; }
+    .progress-wrapper { margin-top: 24px; }
+    .progress-bar { height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.3s; border-radius: 3px; }
+
+    @media (max-width: 700px) {
+      .page-wrapper > div > div { grid-template-columns: 1fr !important; }
+    }
+  </style>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore, collection, addDoc, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+    import { getStorage, ref, uploadBytesResumable, getDownloadURL }
+      from "https://www.gstatic.com/firebasejs/10.7.0/firebase-storage.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmVFW68wgt6x0AsAKxhi8mXsuwFVEErZ0",
+      authDomain: "pide-streaming.firebaseapp.com",
+      projectId: "pide-streaming",
+      storageBucket: "pide-streaming.firebasestorage.app",
+      messagingSenderId: "659902528117",
+      appId: "1:659902528117:web:77eb7419642a108379963c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const storage = getStorage(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null;
+    let videoFile = null;
+    let thumbFile = null;
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        document.getElementById('userAvatar').src = user.photoURL;
+        document.getElementById('dropdownName').textContent = user.displayName;
+        document.getElementById('notLoggedIn').classList.add('hidden');
+        document.getElementById('uploadForm').style.display = 'block';
+      } else {
+        document.getElementById('notLoggedIn').classList.remove('hidden');
+        document.getElementById('uploadForm').style.display = 'none';
+      }
+    });
+
+    window.handleVideoSelect = (input) => {
+      videoFile = input.files[0];
+      if (videoFile) {
+        document.getElementById('videoFileName').textContent = videoFile.name;
+        document.getElementById('videoDropZone').style.borderColor = 'var(--accent)';
+      }
+    };
+
+    window.handleThumbSelect = (input) => {
+      thumbFile = input.files[0];
+      if (thumbFile) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          document.getElementById('thumbImg').src = e.target.result;
+          document.getElementById('thumbPreview').style.display = 'block';
+          document.getElementById('thumbPlaceholder').style.display = 'none';
+        };
+        reader.readAsDataURL(thumbFile);
+      }
+    };
+
+    window.togglePaidOptions = () => {
+      const isPaid = document.getElementById('paidSelect').value === 'paid';
+      document.getElementById('priceGroup').classList.toggle('hidden', !isPaid);
+    };
+
+    window.uploadVideo = async () => {
+      if (!currentUser) { alert('Connectez-vous !'); return; }
+      const title = document.getElementById('titleInput').value.trim();
+      if (!title) { alert('Donnez un titre à votre vidéo'); return; }
+      if (!videoFile) { alert('Sélectionnez une vidéo'); return; }
+
+      const type = document.getElementById('typeSelect').value;
+      const isPaid = document.getElementById('paidSelect').value === 'paid';
+      const price = isPaid ? parseFloat(document.getElementById('priceInput').value) : 0;
+      const duration = document.getElementById('durationInput').value.trim();
+      const description = document.getElementById('descInput').value.trim();
+
+      if (isPaid && (!price || price < 0.5)) { alert('Prix invalide (minimum 0.50€)'); return; }
+
+      const btn = document.getElementById('btnSubmit');
+      btn.disabled = true; btn.textContent = '⏳ Envoi...';
+      document.getElementById('progressWrapper').classList.remove('hidden');
+
+      try {
+        // Upload vidéo
+        const videoRef = ref(storage, `videos/${currentUser.uid}/${Date.now()}_${videoFile.name}`);
+        const uploadTask = uploadBytesResumable(videoRef, videoFile);
+
+        uploadTask.on('state_changed',
+          (snap) => {
+            const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+            document.getElementById('progressFill').style.width = pct + '%';
+            document.getElementById('progressPct').textContent = pct + '%';
+            document.getElementById('progressLabel').textContent = pct < 100 ? 'Envoi de la vidéo...' : 'Finalisation...';
+          },
+          (err) => { console.error(err); alert('Erreur upload'); btn.disabled = false; btn.textContent = '🚀 Publier'; },
+          async () => {
+            const videoUrl = await getDownloadURL(uploadTask.snapshot.ref);
+            let thumbnailUrl = '';
+
+            // Upload thumbnail si présente
+            if (thumbFile) {
+              const thumbRef = ref(storage, `thumbnails/${currentUser.uid}/${Date.now()}_${thumbFile.name}`);
+              await uploadBytesResumable(thumbRef, thumbFile);
+              thumbnailUrl = await getDownloadURL(thumbRef);
+            }
+
+            // Sauvegarder dans Firestore
+            await addDoc(collection(db, "videos"), {
+              title, description, type, isPaid, price,
+              duration, videoUrl, thumbnail: thumbnailUrl,
+              channelId: currentUser.uid,
+              channelName: currentUser.displayName,
+              channelPhoto: currentUser.photoURL,
+              views: 0, likes: 0,
+              createdAt: serverTimestamp(),
+            });
+
+            alert('✅ Vidéo publiée avec succès !');
+            window.location.href = '../index.html';
+          }
+        );
+      } catch (e) {
+        console.error(e);
+        alert('Erreur : ' + e.message);
+        btn.disabled = false; btn.textContent = '🚀 Publier';
+      }
+    };
+
+    window.loginGoogle = async () => {
+      try { await signInWithPopup(auth, provider); } catch(e) { console.error(e); }
+    };
+    window.logoutUser = async () => { await signOut(auth); window.location.href = '../index.html'; };
+    window.toggleMenu = () => { document.getElementById('dropdownMenu').classList.toggle('hidden'); };
+  </script>
+</body>
+</html>
